@@ -1,0 +1,309 @@
+{
+  "name": "PAYMENT REMAINDER AUTOMATION TOOL",
+  "nodes": [
+    {
+      "parameters": {
+        "toRecipients": "enquiry@marchtech.net",
+        "subject": "=Renewal Of {{ $json.serviceName }}",
+        "bodyContent": "=Dear Accounnts Team,<br>\n\nKindly arrange payment to renew {{ $json.serviceName }} as soon as possible, the final date is on {{ $json.renewalDate }}.<br>\nThe total amount for the renewal is {{ $json.totalAmount }} \n\n<p>Thanks and Regards,<br>\n<strong><span>Tejus – IT Admin</span></strong></p>\n",
+        "additionalFields": {
+          "bodyContentType": "html",
+          "saveToSentItems": true
+        }
+      },
+      "type": "n8n-nodes-base.microsoftOutlook",
+      "typeVersion": 2,
+      "position": [
+        864,
+        1536
+      ],
+      "id": "65ba35af-f8ac-4770-aec0-50fc7351db05",
+      "name": "Send a message",
+      "webhookId": "1bad5d29-d9f9-44dc-98e3-a4445df9d13c",
+      "credentials": {
+        "microsoftOutlookOAuth2Api": {
+          "id": "jSw1gqqSwRrtL2F1",
+          "name": "Microsoft Outlook account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "// 1. Get incoming Telegram text\nconst text = $input.first().json.message.text || '';\nif (!text) throw new Error(\"No message text received\");\n\n// 2. Split by new lines\nconst lines = text.split('\\n').map(l => l.trim()).filter(Boolean);\n\n// Expected Format:\n// Line 1 -> Service Name\n// Line 2 -> Total Amount\n// Line 3 -> Reminder Dates (comma-separated)\n// Line 4 -> Renewal Date\nif (lines.length < 4) {\n  throw new Error(\"Invalid message format. Expected 4 lines.\");\n}\n\nconst serviceName = lines[0];\nconst totalAmount = lines[1];\nconst reminderDates = lines[2].split(',').map(d => d.trim());\nconst renewalDate = lines[3];\n\n// 3. Convert reminder dates into Google Calendar-ready UTC timestamps\nconst output = [];\n\nfor (const date of reminderDates) {\n  const [day, month, year] = date.split('/');\n  const base = `${year}-${month}-${day}`;\n\n  // 11:00 AM Gulf Time = 07:00 UTC\n  const eventStart = `${base}T08:00:00Z`;\n  const eventEnd   = `${base}T09:00:00Z`;\n\n  output.push({\n    json: {\n      serviceName,\n      totalAmount,\n      renewalDate,\n      reminderDate: date,\n      eventStart,\n      eventEnd\n    }\n  });\n}\n\nreturn output;\n"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        752,
+        608
+      ],
+      "id": "581ca0d6-6347-40d2-bddc-9574c652b3ec",
+      "name": "Code in JavaScript"
+    },
+    {
+      "parameters": {
+        "calendar": {
+          "__rl": true,
+          "value": "tejusajayan7@gmail.com",
+          "mode": "list",
+          "cachedResultName": "tejusajayan7@gmail.com"
+        },
+        "start": "={{ $json.eventStart }}",
+        "end": "={{ $json.eventEnd }}",
+        "additionalFields": {
+          "description": "=SERVICE NAME: {{ $json.serviceName }}\nTOTAL AMOUNT: {{ $json.totalAmount }}\nRENEWAL DATE: {{ $json.renewalDate }}",
+          "summary": "IT SERVICE RENEWAL REMINDER",
+          "visibility": "private"
+        }
+      },
+      "type": "n8n-nodes-base.googleCalendar",
+      "typeVersion": 1.3,
+      "position": [
+        1360,
+        64
+      ],
+      "id": "a6d8b890-5c52-4e61-b395-d70aeaecd6d8",
+      "name": "Create an event",
+      "credentials": {
+        "googleCalendarOAuth2Api": {
+          "id": "kXKhIYzVgaSSoGA3",
+          "name": "Google Calendar account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "pollTimes": {
+          "item": [
+            {
+              "mode": "everyMinute"
+            }
+          ]
+        },
+        "calendarId": {
+          "__rl": true,
+          "value": "tejusajayan7@gmail.com",
+          "mode": "list",
+          "cachedResultName": "tejusajayan7@gmail.com"
+        },
+        "triggerOn": "eventStarted",
+        "options": {
+          "matchTerm": "IT SERVICE RENEWAL REMINDER"
+        }
+      },
+      "type": "n8n-nodes-base.googleCalendarTrigger",
+      "typeVersion": 1,
+      "position": [
+        -144,
+        1520
+      ],
+      "id": "c6b825a8-77ed-4787-b220-6d28793ebfb6",
+      "name": "Google Calendar Trigger",
+      "credentials": {
+        "googleCalendarOAuth2Api": {
+          "id": "kXKhIYzVgaSSoGA3",
+          "name": "Google Calendar account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "// Get the text from previous node\nconst text = $input.first().json.description\n\nif (!text) {\n  throw new Error(\"No text found in input JSON\");\n}\n\n// Split the text into lines\nconst lines = text.split('\\n').map(l => l.trim());\n\n// Initialize variables\nlet serviceName = '';\nlet totalAmount = '';\nlet renewalDate = '';\n\n// Loop through lines and extract values\nfor (const line of lines) {\n  if (line.startsWith('SERVICE NAME:')) {\n    serviceName = line.replace('SERVICE NAME:', '').trim();\n  } else if (line.startsWith('TOTAL AMOUNT:')) {\n    totalAmount = line.replace('TOTAL AMOUNT:', '').trim();\n  } else if (line.startsWith('RENEWAL DATE:')) {\n    renewalDate = line.replace('RENEWAL DATE:', '').trim();\n  }\n}\n\n// Return as output to next node\nreturn [\n  {\n    json: {\n      serviceName,\n      totalAmount,\n      renewalDate\n    }\n  }\n];\n"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        352,
+        2048
+      ],
+      "id": "7035bef7-bcdf-4bad-8e90-ffd7ac95251b",
+      "name": "Code in JavaScript2"
+    },
+    {
+      "parameters": {
+        "content": "## TELEGRAM TRIGGER NODE  \nPurpose:\nListens for incoming messages sent to the company’s Telegram bot.\n\n\n\n\n\n\n\n\n\n\n\nFunction:\n\nCaptures the payment reminder message sent by staff.\nPasses the text to the workflow for processing.\nActs as the starting point of this automation.",
+        "height": 384,
+        "width": 496
+      },
+      "type": "n8n-nodes-base.stickyNote",
+      "position": [
+        0,
+        0
+      ],
+      "typeVersion": 1,
+      "id": "0e0a8390-902a-437c-86fc-60629c498837",
+      "name": "Sticky Note"
+    },
+    {
+      "parameters": {
+        "content": "## Code Node – Extract Service Details & Generate Event Events\n\nPurpose:\nParses the incoming Telegram message and converts all service details and reminder dates into a structured format for Google Calendar.\n\n\n\n\n\n\n\n\n\n\n\n\nFunction:\n   Reads raw text received from Telegram.\n   Splits the text into:\n   Service Name\n   Total Amount\n   Reminder Dates (multiple)\n   Renewal Date\n   Supports multiple reminder dates separated by commas.\n   Converts DD/MM/YYYY dates into Google Calendar UTC format.\n   Sets fixed reminder time 11:00 AM Gulf Time → 07:00 UTC\n   Generates multiple items, one per reminder date.\n\nOutputs structured fields:\nserviceName\ntotalAmount\nrenewalDate\nreminderDate\neventStart\neventEnd\n\nImportance:\nEnsures the workflow receives clean, consistent, machine-readable data from free-text Telegram messages.\nThis node standardizes all dates and times, enabling:\n\nAccurate Google Calendar event creation\nReliable email reminders\nZero manual formatting",
+        "height": 848,
+        "width": 608
+      },
+      "type": "n8n-nodes-base.stickyNote",
+      "position": [
+        496,
+        416
+      ],
+      "typeVersion": 1,
+      "id": "cf63d34e-3382-4d97-9b76-6e4b6281d8cb",
+      "name": "Sticky Note1"
+    },
+    {
+      "parameters": {
+        "content": "## Google Calendar – Create Event\n\nPurpose:\nAdds the reminder to the calendar of the operations/admin team.\n\n\n\n\n\n\n\n\n\n\n\n\n\n\nFunction:\nTakes each date from previous node.\nCreates event with: Subject: Payment Reminder – Service Name\nStart Time: 11:00 AM GST\nEnd Time: 12:00 AM GST\nRuns once per reminder date.\n\nImportance:\nEnsures no renewal is missed — reminders appear automatically on the calendar.\n",
+        "height": 480,
+        "width": 576
+      },
+      "type": "n8n-nodes-base.stickyNote",
+      "position": [
+        1152,
+        -64
+      ],
+      "typeVersion": 1,
+      "id": "1bbdaebf-162c-4caf-9322-9b3dc2ade862",
+      "name": "Sticky Note2"
+    },
+    {
+      "parameters": {
+        "updates": [
+          "message"
+        ],
+        "additionalFields": {}
+      },
+      "type": "n8n-nodes-base.telegramTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        144,
+        112
+      ],
+      "id": "9aa363ff-8e9a-4a2e-8b64-f4cfc3b48020",
+      "name": "Telegram Trigger",
+      "webhookId": "049a200c-a4eb-4c63-9202-da5c33e4be83",
+      "credentials": {
+        "telegramApi": {
+          "id": "EcuRUN1nbdkc0XzI",
+          "name": "Telegram account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "content": "## Google Calendar Trigger – Event Start\n\nPurpose:\nAutomatically activates the workflow when a Google Calendar event reaches its start time.\n\n\n\n\n\n\n\n\n\n\n\n\nFunction:\nMonitors the Google Calendar connected to the workflow.\nDetects when an event created by this automation reaches its scheduled start time.\nPasses event metadata to the next nodes, such as:\nEvent title, Description, Start/End time and additional fields stored inside the event description or start input\n\nImportance:\nServes as the core automation trigger for reminders.",
+        "height": 464,
+        "width": 576
+      },
+      "type": "n8n-nodes-base.stickyNote",
+      "position": [
+        -368,
+        1392
+      ],
+      "typeVersion": 1,
+      "id": "8517aa9f-ac9e-4620-bd15-45647d279447",
+      "name": "Sticky Note3"
+    },
+    {
+      "parameters": {
+        "content": "## Code Node – Extract Event Details for Email \n\nPurpose:\nParses the Google Calendar event data and extracts key fields required for the email reminder.\n\n\n\n\n\n\n\n\n\n\n\n\nFunction:\nReads event metadata from the Google Calendar Trigger.\nExtracts: Service Name, Total Amount, Renewal Date\nThese values are typically stored inside the event description/body or custom fields added during event creation.\nEnsures clean formatting before passing data forward.\nOutputs a simple JSON object containing only the fields needed by the email node.\n\nImportance:\nPrepares a clean, client-readable reminder message.\nEnsures Outlook email is sent with accurate service details, renewal information, amount due.\nThis node guarantees the email template always receives correct, ready-to-use values without any manual editing.",
+        "height": 576,
+        "width": 608
+      },
+      "type": "n8n-nodes-base.stickyNote",
+      "position": [
+        96,
+        1888
+      ],
+      "typeVersion": 1,
+      "id": "939d27d5-2d32-4c28-824a-788189517bb7",
+      "name": "Sticky Note4"
+    },
+    {
+      "parameters": {
+        "content": "## Outlook Node – Send Email Reminder\n\nPurpose:\nSends a professional reminder email to internal staffs.\n\n\n\n\n\n\n\n\n\n\n\n\n\n\nFunction:\nUses values extracted earlier service name, total Amount, renewal Date\nUses predefined text template and fill the needed values dynamically.\nSends message to the respective staffs.\n\nImportance:\nProvides a clean, automated reminder email without manual typing.",
+        "height": 448,
+        "width": 512
+      },
+      "type": "n8n-nodes-base.stickyNote",
+      "position": [
+        672,
+        1392
+      ],
+      "typeVersion": 1,
+      "id": "86f307f9-aadd-4822-8f2d-843427648c30",
+      "name": "Sticky Note5"
+    },
+    {
+      "parameters": {
+        "content": "## Workflow Overview – Automated Payment Reminder System\n\nThis automation collects service renewal details from a Telegram bot, processes the information, schedules reminder events in Google Calendar, and automatically sends professional reminder emails through Outlook.\n\nThe user simply sends a message to the Telegram bot with the service name, amount, reminder dates, and renewal date. The workflow extracts all values, creates calendar events for each reminder date, and when each event starts, a trigger fires that formats the final email content and sends a branded reminder to the concerned recipient.\n\nThis ensures accurate, timely reminders, eliminates manual follow-ups, and keeps both internal teams and customers informed automatically.",
+        "height": 288,
+        "width": 768
+      },
+      "type": "n8n-nodes-base.stickyNote",
+      "position": [
+        -864,
+        -384
+      ],
+      "typeVersion": 1,
+      "id": "9111183c-0b22-4671-a159-21177d7b23bb",
+      "name": "Sticky Note6"
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "Code in JavaScript": {
+      "main": [
+        [
+          {
+            "node": "Create an event",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Google Calendar Trigger": {
+      "main": [
+        [
+          {
+            "node": "Code in JavaScript2",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Code in JavaScript2": {
+      "main": [
+        [
+          {
+            "node": "Send a message",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Telegram Trigger": {
+      "main": [
+        [
+          {
+            "node": "Code in JavaScript",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "versionId": "db5b617d-f96f-49a5-adbd-000acf8eaa23",
+  "meta": {
+    "templateCredsSetupCompleted": true,
+    "instanceId": "bb8bc4539923c5aec012da6a182c274b85ddd5b31e8e67fe005579eb635ba33b"
+  },
+  "id": "Th1NSHgRkjdWTLoD",
+  "tags": []
+}
